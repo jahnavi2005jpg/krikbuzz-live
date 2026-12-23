@@ -1,0 +1,24 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Production-grade, mobile-first real-time cricket match centre with AI",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace=apps/api run dev",
+    "dev:web": "npm --workspace=apps/web run dev",
+    "build": "npm --workspace=apps/api run build && npm --workspace=apps/web run build",
+    "build:api": "npm --workspace=apps/api run build",
+    "build:web": "npm --workspace=apps/web run build",
+    "start:api": "npm --workspace=apps/api run start",
+    "test": "npm --workspace=apps/api run test",
+    "test:contract": "node scripts/contract-test.mjs",
+    "test:load": "node scripts/ws-load-replay-test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
