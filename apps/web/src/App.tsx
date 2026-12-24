@@ -170,6 +170,7 @@ export default function App() {
         if (ball.seq < prev.lastSeq) return prev;
         const updated: MatchSnapshot = {
           ...prev,
+          status: ball.seq > prev.lastSeq ? 'live' : prev.status,
           lastSeq: ball.seq,
           loopCount: ball.loopCount,
           currentInnings: ball.innings,
@@ -239,7 +240,7 @@ export default function App() {
           battingTeam: evt.battingTeam,
           bowlingTeam: evt.bowlingTeam,
           target: evt.target,
-          ...(resetInnings ? { runs: 0, wickets: 0, legalBalls: 0, overs: '0.0', runRate: 0 } : {}),
+          ...(resetInnings ? { runs: 0, wickets: 0, legalBalls: 0, overs: '0.0', runRate: 0, requiredRunRate: null } : {}),
         };
       });
     },
