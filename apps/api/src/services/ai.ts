@@ -21,11 +21,11 @@ function defaultModel(): string {
   if (config.llmModel) return config.llmModel;
   switch (config.llmProvider) {
     case 'gemini':
-      return 'gemini-2.0-flash';
+      return 'gemini-2.5-flash';
     case 'groq':
       return 'llama-3.1-8b-instant';
     case 'openrouter':
-      return 'google/gemini-2.0-flash-001';
+      return 'google/gemini-2.5-flash';
     default:
       return 'mock-deterministic';
   }
@@ -61,11 +61,12 @@ async function callLlm(systemPrompt: string, userPrompt: string, temperature = 0
       return text;
     }
 
-    // OpenAI-compatible (Groq / OpenRouter)
+    // OpenAI-compatible (Groq / OpenRouter, or optional LLM_BASE_URL override for local testing)
     const endpoint =
-      config.llmProvider === 'groq'
+      config.llmBaseUrl ||
+      (config.llmProvider === 'groq'
         ? 'https://api.groq.com/openai/v1/chat/completions'
-        : 'https://openrouter.ai/api/v1/chat/completions';
+        : 'https://openrouter.ai/api/v1/chat/completions');
 
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -235,7 +236,7 @@ const UNANSWERABLE_PATTERNS = [
   /\b(weather|rain|humidity|temperature|wind|forecast|sunny|cloud|dew|storm)\b/i,
   /\b(pitch\s+report|stadium\s+capacity|crowd|attendance|umpire|referee|tv\s+channel|broadcast|commentator)\b/i,
   /\b(age|height|wife|salary|net\s+worth|born|birthday|jersey|contract|ipl\s+auction|career\s+runs)\b/i,
-  /\b(who\s+will\s+win|predict|prediction|future|odds|bet|betting|guarantee)\b/i,
+  /\b(who\s+will\s+win|next\s+match|match\s+winner|predict|prediction|future|odds|bet|betting|guarantee)\b/i,
   /\b(president|capital|recipe|movie|stock|bitcoin|crypto|coding|python|javascript|news|politics)\b/i,
 ];
 
@@ -259,7 +260,7 @@ function deterministicAskResponder(question: string, facts: GroundedFacts): { an
     };
   }
 
-  if (/\b(top\s*scorer|highest\s*scorer|most\s*runs|leading\s*scorer|best\s*bat|who\s*scored\s*most|batting\s*leader)\b/i.test(q)) {
+  if (/\b(top\s*scorer|highest\s*scorer|most\s*runs|leading\s*scorer|best\s*bat(?:ter|sman|ting)?|who\s*scored\s*most|batting\s*leader)\b/i.test(q)) {
     const top = facts.topScorer;
     if (!top) {
       return { refused: false, answer: 'No batter statistics are available yet.' };
@@ -270,7 +271,7 @@ function deterministicAskResponder(question: string, facts: GroundedFacts): { an
     };
   }
 
-  if (/\b(best\s*bowl|most\s*wicket|top\s*bowl|leading\s*wicket|wicket\s*taker)\b/i.test(q)) {
+  if (/\b(best\s*bowl(?:er|ing)?|most\s*wickets?|top\s*bowl(?:er|ing)?|leading\s*wicket(?:[\s-]*taker)?|wicket[\s-]*takers?)\b/i.test(q)) {
     const best = facts.bestBowler;
     if (!best) {
       return { refused: false, answer: 'No bowling statistics are available yet.' };
@@ -299,7 +300,7 @@ function deterministicAskResponder(question: string, facts: GroundedFacts): { an
     };
   }
 
-  if (/\b(wicket|fall\s*of\s*wicket|fow|dismissed|who\s*got\s*out)\b/i.test(q)) {
+  if (/\b(wickets?|fall\s*of\s*wickets?|fow|dismissed|who\s*got\s*out)\b/i.test(q)) {
     if (facts.fallOfWickets.length === 0) {
       return {
         refused: false,
@@ -315,7 +316,7 @@ function deterministicAskResponder(question: string, facts: GroundedFacts): { an
     };
   }
 
-  if (/\b(partnership|stand)\b/i.test(q)) {
+  if (/\b(partnerships?|stands?)\b/i.test(q)) {
     const parts = facts.partnerships.map((p) => `Wicket ${p.wicketNumber}: ${p.runs} runs (${p.balls} balls)`).join('; ');
     return {
       refused: false,

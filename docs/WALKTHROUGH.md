@@ -12,9 +12,10 @@ Concise answers to the 3 core architecture walkthrough questions, backed by exac
 3. **Atomic drain & promote:** Because Node.js runs single-threaded between `await` points, draining `session.buffer` (filtering strictly to `entry.seq > session.lastSentSeq` sorted ascending) and flipping `session.state = 'live'` execute synchronously with **zero** `await`s in between — eliminating the classic check-then-subscribe gap race.
 4. **Monotonic sequence guarantee (`recordBallTransaction`):** Inside a single PostgreSQL transaction, `UPDATE matches SET last_seq = last_seq + 1 ... RETURNING *` assigns `seq` with a `UNIQUE(match_id, seq)` constraint (`apps/api/src/db/migrations/001_init.sql`). Even across demo match loops (`resetMatchForNextLoop`), `last_seq` never resets backwards — only `loop_count` increments — so reconnecting clients with an older `since` never collide.
 
-### Client-side deduplication (`apps/web/src/hooks/useMatchSocket.ts` & `apps/web/src/App.tsx`)
+### Client-side deduplication & prediction UI (`apps/web/src/hooks/useMatchSocket.ts`, `apps/web/src/App.tsx`, `apps/web/src/components/PredictBoardTab.tsx`)
 - The React app stores deliveries in a `Map<number, BallEvent>` keyed by `seq` (idempotent merge, preserving async commentary if already attached).
 - `highestSeqRef` tracks the maximum `seq` received and is passed as `?matchId=demo&since=<highestSeq>` on reconnect with exponential backoff + random jitter.
+- `apps/web/src/components/PredictBoardTab.tsx` locks predictions on the upcoming over, displays user badges (`Pending`, `+10 Exact`, `+3 Close`, `0`), and updates the leaderboard live when `"type": "prediction_scored"` / `"type": "leaderboard"` events arrive.
 
 ---
 

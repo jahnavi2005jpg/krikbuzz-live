@@ -142,9 +142,23 @@ async function main() {
   });
   assert(badBucket.status === 400, `Bad bucket expected 400, got ${badBucket.status}`);
 
-  // Pick a guaranteed open future over in the current innings (or innings 2 over 0 if in innings 1)
-  const freshMatchRes = await req('/api/matches');
-  const freshDemo = freshMatchRes.body.matches.find((m) => m.id === 'demo');
+  // Wait briefly if the auto-simulator is in innings_break, completed, or the final over of innings 2
+  let freshDemo = null;
+  const predDeadline = Date.now() + 30_000;
+  while (Date.now() < predDeadline) {
+    const freshMatchRes = await req('/api/matches');
+    const candidate = freshMatchRes.body.matches.find((m) => m.id === 'demo');
+    const hasOpenOver =
+      candidate &&
+      candidate.status === 'live' &&
+      !(candidate.currentInnings === 2 && candidate.currentOver + 1 >= candidate.maxOvers);
+    if (hasOpenOver) {
+      freshDemo = candidate;
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  assert(freshDemo, 'Timed out waiting for a live match state with an open prediction over');
   const openTarget =
     freshDemo.currentOver + 1 < freshDemo.maxOvers
       ? { innings: freshDemo.currentInnings, over: freshDemo.maxOvers - 1 }

@@ -16,6 +16,7 @@ ENV NODE_ENV=production
 
 COPY package.json package-lock.json* ./
 COPY apps/api/package.json ./apps/api/
+COPY apps/web/package.json ./apps/web/
 RUN npm install --omit=dev --workspace=apps/api --include-workspace-root=false
 
 COPY --from=builder /app/apps/api/dist ./apps/api/dist

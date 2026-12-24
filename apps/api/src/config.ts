@@ -35,6 +35,7 @@ export const config = {
   llmProvider: parseProvider(process.env.LLM_PROVIDER),
   llmApiKey: (process.env.LLM_API_KEY ?? '').trim(),
   llmModel: (process.env.LLM_MODEL ?? '').trim(),
+  llmBaseUrl: (process.env.LLM_BASE_URL ?? '').trim(),
   llmTimeoutMs: Math.max(1500, Number.parseInt(process.env.LLM_TIMEOUT_MS ?? '8000', 10)),
   vapidPublicKey: (process.env.VAPID_PUBLIC_KEY ?? '').trim(),
   vapidPrivateKey: (process.env.VAPID_PRIVATE_KEY ?? '').trim(),

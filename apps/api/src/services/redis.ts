@@ -99,15 +99,44 @@ class RedisBus {
       try {
         const redisKey = `${RATE_PREFIX}${key}`;
         const member = `${now}-${Math.random().toString(36).slice(2, 8)}`;
-        const pipeline = this.pubClient.multi();
-        pipeline.zremrangebyscore(redisKey, 0, windowStart);
-        pipeline.zcard(redisKey);
-        const results = await pipeline.exec();
-        const currentCount = Number(results?.[1]?.[1] ?? 0);
+        // Atomic sliding-window check + insert across api-1 / api-2
+        const lua = `
+          local key = KEYS[1]
+          local now = tonumber(ARGV[1])
+          local windowStart = tonumber(ARGV[2])
+          local maxReq = tonumber(ARGV[3])
+          local windowMs = tonumber(ARGV[4])
+          local member = ARGV[5]
 
-        if (currentCount >= maxRequests) {
-          const oldest = await this.pubClient.zrange(redisKey, 0, 0, 'WITHSCORES');
-          const oldestTs = oldest.length >= 2 ? Number(oldest[1]) : now;
+          redis.call('ZREMRANGEBYSCORE', key, 0, windowStart)
+          local count = redis.call('ZCARD', key)
+          if count >= maxReq then
+            local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+            local oldestTs = now
+            if #oldest >= 2 then
+              oldestTs = tonumber(oldest[2])
+            end
+            return {0, 0, oldestTs}
+          end
+
+          redis.call('ZADD', key, now, member)
+          redis.call('PEXPIRE', key, windowMs + 1000)
+          return {1, maxReq - count - 1, 0}
+        `;
+        const res = (await this.pubClient.eval(
+          lua,
+          1,
+          redisKey,
+          String(now),
+          String(windowStart),
+          String(maxRequests),
+          String(windowMs),
+          member,
+        )) as [number, number, number];
+
+        const allowed = Number(res[0]) === 1;
+        if (!allowed) {
+          const oldestTs = Number(res[2] ?? now);
           const retryMs = Math.max(1000, windowMs - (now - oldestTs));
           return {
             allowed: false,
@@ -116,14 +145,9 @@ class RedisBus {
           };
         }
 
-        const addPipe = this.pubClient.multi();
-        addPipe.zadd(redisKey, now, member);
-        addPipe.pexpire(redisKey, windowMs + 1000);
-        await addPipe.exec();
-
         return {
           allowed: true,
-          remaining: Math.max(0, maxRequests - currentCount - 1),
+          remaining: Math.max(0, Number(res[1] ?? 0)),
           retryAfterSeconds: 0,
         };
       } catch (err) {
