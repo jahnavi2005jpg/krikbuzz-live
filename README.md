@@ -2,6 +2,8 @@
 
 A production-grade, mobile-first **real-time cricket match centre with AI**, built with native WebSockets (`ws`), PostgreSQL, Redis Pub/Sub (multi-instance ready), React + Tailwind PWA, and strictly grounded zero-hallucination AI Q&A.
 
+- **Live Demo URL:** *(deploying Dec 26 — placeholder, URL will be added after deployment)*
+
 ## Highlights
 
 - **Gap-Free Native WebSocket Hub (`/ws`)**: Buffer-then-replay protocol backed by PostgreSQL monotonic `seq` counters (`UNIQUE(match_id, seq)`), Redis Pub/Sub fan-out across `api-1` & `api-2`, single-serialize broadcasts, and client `Map<number, Ball>` deduplication.
@@ -35,11 +37,11 @@ npm run dev:api   # http://localhost:4000 (WS at ws://localhost:4000/ws)
 npm run dev:web   # http://localhost:5173 (proxies /api and /ws to :4000)
 ```
 
-### Default Admin Credentials (seeded idempotently on boot)
-- **Email:** `admin@krikbuzz.live` (override via `ADMIN_EMAIL`)
-- **Password:** `Admin@Krikbuzz2026!` (override via `ADMIN_PASSWORD`)
-
-> Signup (`POST /api/auth/signup`) ALWAYS forces `role = "fan"` server-side regardless of request payload.
+### Test Logins
+- **Seeded Admin (idempotent on boot):**
+  - **Email:** `admin@krikbuzz.live` (override via `ADMIN_EMAIL`)
+  - **Password:** `Admin@Krikbuzz2026!` (override via `ADMIN_PASSWORD`)
+- **Fan Accounts:** Evaluators can sign up **any email** via the UI or `POST /api/auth/signup` — the server ALWAYS forces `role = "fan"` regardless of request payload.
 
 ## Environment Variables (`.env.example`)
 
@@ -72,7 +74,7 @@ npm run dev:web   # http://localhost:5173 (proxies /api and /ws to :4000)
 | `GET /api/matches/:id` | Public | `200 { match: ... }` (`404` unknown match) |
 | `GET /api/matches/:id/balls?since=<seq>` | Public | `200 { balls: [...] }` strictly `seq > since` ascending (`404` unknown match) |
 | `GET /api/matches/:id/facts` | Public | `200 { facts: ... }` authoritative DB-aggregated match facts (`404` unknown match) |
-| `POST /api/matches/:id/predictions` | Bearer | `201`, `400` bad bucket, `409` locked over or duplicate (`23505`) |
+| `POST /api/matches/:id/predictions` | Bearer | `201`, `400` bad bucket, `409` locked over or duplicate (`23505`). Body `{ innings, over, bucket }` — `over` is **0-indexed** (`0` = Over 1, `1` = Over 2, etc.) |
 | `GET /api/matches/:id/predictions/me` | Bearer | `200 { predictions: [...] }` |
 | `GET /api/matches/:id/leaderboard` | Public | `200 { leaderboard: [...] }` sorted by `points DESC, exactHits DESC, name ASC` |
 | `GET /api/matches/:id/chat` | Public | `200 { messages: [...] }` |
@@ -105,9 +107,44 @@ node scripts/ai-grounding-audit.mjs http://localhost:4000 ws://localhost:4000/ws
 node scripts/ai-grounding-audit.mjs --slow-llm
 ```
 
-## Verification Results & Known Limitations (`c59c42f`)
+## Feature Status
+
+| Requirement | Area | Status | Notes |
+| --- | --- | --- | --- |
+| **M1** | Auth & RBAC (`signup`, `login`, JWT, forced `fan`, admin-only `/simulate`) | Local Verified | `contract-test.mjs` verified `401` / `403` / `200`, `409` dup email, `bcrypt` cost 10 |
+| **M2** | Live Feed & Cricket Math (`overs`, `runRate`, wides/no-balls, `demo` sim) | Local Verified | `npm test` (11/11) + `contract-test.mjs` + monotonic `last_seq` |
+| **M3** | Native WS Realtime (`/ws`, gap-free buffer-then-replay) | Local Verified | 50-client test: `p50 14ms / p95 21ms / p99 22ms / max 22ms`, replay `[37,38,39,40,41]` |
+| **M4** | Over Predictions & Live Leaderboard (`0-5`, `6-10`, `11+`) | Local Verified | 3×3 matrix (`10`/`3`/`0`), lock `409`, `UNIQUE` `409` (`23505`) |
+| **M5** | Fan Chat (`429` rate limit + `422` pre-persist moderation) | Local Verified | Atomic Lua Redis limiter (`redis.ts`) + in-memory fallback; `422` absent from DB & WS |
+| **M6** | Grounded AI (`/ask`, refusals, non-blocking commentary) | Local Verified (mock/fallback) / Pending Live Verification | 5 DB stats Q&As, 3 refusals, `--slow-llm` (`58ms` vs `3091ms`); live external LLM key not yet configured |
+| **M7** | Mobile-First Dark UI, A11y & States | Local Verified | `5513124` fixed innings-break live recovery & RRR reset; `vite build` passes |
+| **G1** | Multi-Instance WS Hub (Redis Pub/Sub + 2 APIs + Nginx) | Static Only / Pending Live Verification | Code, Lua scripts, Dockerfiles, and `nginx.conf` audited; Docker/WSL not installed locally |
+| **G2** | Async AI Innings Summary (3 Highlights) | Local Verified (deterministic) / Pending Live Verification | Generates 3 grounded bullets on innings end; live external LLM untested |
+| **Bonus 1** | Offline-Capable PWA (`manifest.json`, `sw.js`, offline banner) | Local Verified | App shell cache + `localStorage` snapshot fallback implemented & built |
+| **Bonus 2** | Web Push Wicket Alerts (VAPID) | Static Only / Pending Live Verification | `/api/push/*`, `push.ts`, and `sw.js` listener implemented; VAPID keys not set locally |
+| **Bonus 3** | Voice "Ask the Match" (`SpeechRecognition` + `speechSynthesis`) | Static Only / Pending Live Verification | Graceful unsupported fallback in `AskMatchTab.tsx`; manual browser mic test pending |
+
+## AI Usage Log
+
+### (a) Development tools & manual verification / fixes
+- AI coding assistance was used to scaffold the TypeScript monorepo, SQL migrations, API/WS modules, React PWA components, Docker/Nginx configs, and test scripts.
+- Manual review and targeted fixes applied afterward:
+  - **AI Q&A grounding regex fix (`c59c42f`):** tightened `UNANSWERABLE_PATTERNS` in `apps/api/src/services/ai.ts` to refuse phrasings like `"next match winner"` and updated default Gemini model from deprecated `gemini-2.0-flash` to `gemini-2.5-flash`.
+  - **Contract-test timing stabilization (`c59c42f`):** updated `scripts/contract-test.mjs` to wait for an open prediction window if the auto-simulator is momentarily in innings break, final over, or completed state.
+  - **Atomic Redis rate limiter & grounding audit (`c59c42f`):** replaced the two-pipeline rate limit in `apps/api/src/services/redis.ts` with a single atomic Lua script and added `scripts/ai-grounding-audit.mjs` (including `--slow-llm`).
+  - **`App.tsx` innings-break recovery (`5513124`):** restored `status: 'live'` when a newer ball arrives and cleared `requiredRunRate` on innings reset.
+  - **CORS tightening & single-origin static serving:** rejected disallowed `Origin` headers when `NODE_ENV === 'production'` and added optional Express static serving for `apps/web/dist` (non-`/api`, non-`/ws` SPA fallback only).
+
+### (b) Runtime LLM usage
+- **Ball-by-ball commentary (`apps/api/src/services/ai.ts`):** async via `setImmediate` after DB commit & WS broadcast; never blocks live delivery. Falls back to deterministic cricket templates if `LLM_API_KEY` is missing or errors.
+- **Chat moderation:** hybrid fast local profanity/slur/threat filter + optional LLM JSON check run **before** persisting or broadcasting (`422` on block).
+- **Grounded "Ask the Match" (`POST /api/matches/:id/ask`):** passes only DB-computed JSON facts (`temperature: 0`) with explicit refusal guardrails; deterministic fact-sheet responder runs when no API key is configured.
+- **Innings summary (G2):** async 3-highlight summary generated from full innings DB stats at innings end, with deterministic fallback.
+
+## Verification Results & Known Limitations (`c59c42f` / `5513124`)
 
 ### Verified locally
+- **Latest verified commits:** `5513124` (UI build & innings-break/RRR reset fix in `apps/web/src/App.tsx`) alongside `c59c42f` (backend AI regex, atomic Redis Lua limiter, contract-test stability, and grounding audit).
 - `npm run build` — passed (strict TypeScript build across `apps/api` and `apps/web`).
 - `npm test` — **11/11** passed (`cricket.test.ts` and `predictions.test.ts`).
 - `node scripts/contract-test.mjs` — **13/13** passed (auth, forced `role="fan"`, RBAC `401`/`403`/`200`, `since=N`, predictions `400`/`201`/`409`, chat `422`/`429`, grounded `/ask` & weather refusal).
@@ -126,4 +163,4 @@ node scripts/ai-grounding-audit.mjs --slow-llm
 - On a transient Redis outage (`redisBus.isReady() === false`), `acquireOrRenewLeaderLock` in `apps/api/src/services/redis.ts` falls back to returning `true` (potential dual-leader bowling rate spike; Postgres `UNIQUE(match_id, seq)` prevents sequence collisions).
 - `rosterByMatch` in `apps/api/src/simulator/engine.ts` is process-local; if the leader replica crashes mid-innings and the standby takes over, batter/bowler rotation indices reset to `0` (score, overs, and `seq` remain accurate from PostgreSQL).
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) for deep architecture notes and evaluation walkthrough answers.
+See [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) for deep architecture notes and evaluation walkthrough answers.

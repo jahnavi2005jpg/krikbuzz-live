@@ -1,5 +1,8 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
@@ -93,6 +96,9 @@ async function bootstrap() {
         if (!origin) return callback(null, true);
         if (config.corsOrigins.includes('*') || config.corsOrigins.includes(origin)) {
           return callback(null, true);
+        }
+        if (config.nodeEnv === 'production') {
+          return callback(null, false);
         }
         return callback(null, true); // Allow local dev/proxy origins safely
       },
@@ -462,6 +468,22 @@ async function bootstrap() {
     });
     res.status(201).json({ status: 'subscribed', enabled: isPushEnabled() });
   });
+
+  /* ---------------- Optional Single-Origin Static Frontend ---------------- */
+  const __dirname = dirname(fileURLToPath(import.meta.url));
+  const webDistDir = resolve(__dirname, '../../web/dist');
+  const webIndexHtml = join(webDistDir, 'index.html');
+  if (existsSync(webDistDir) && existsSync(webIndexHtml)) {
+    console.log(`[api] Serving compiled frontend from ${webDistDir}`);
+    app.use(express.static(webDistDir));
+    app.get('*', (req: Request, res: Response, next: NextFunction) => {
+      if (req.path === '/api' || req.path.startsWith('/api/') || req.path === '/ws' || req.path.startsWith('/ws/')) {
+        next();
+        return;
+      }
+      res.sendFile(webIndexHtml);
+    });
+  }
 
   /* ----------------------------- Error Handler ---------------------------- */
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
