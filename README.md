@@ -59,7 +59,7 @@ npm run dev:web   # http://localhost:5173 (proxies /api and /ws to :4000)
 | `SIMULATOR_AUTOSTART` | Auto-start the `demo` simulator on server boot | `true` |
 | `LLM_PROVIDER` | `gemini` \| `groq` \| `openrouter` \| `mock` | `mock` |
 | `LLM_API_KEY` | Provider API key (missing → deterministic fallbacks) | — |
-| `LLM_MODEL` | Override model name | provider default (`gemini-2.5-flash` for Gemini) |
+| `LLM_MODEL` | Override model name | provider default (`gemini-3.5-flash-lite` for Gemini, `openai/gpt-oss-20b` for Groq) |
 | `LLM_BASE_URL` | Optional OpenAI-compatible endpoint override (used by `--slow-llm`) | provider default |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push keys for wicket alerts | — |
 
@@ -126,16 +126,26 @@ node scripts/ai-grounding-audit.mjs --slow-llm
 
 ## AI Usage Log
 
-### (a) Development tools & manual verification / fixes
-- AI coding assistance was used to scaffold the TypeScript monorepo, SQL migrations, API/WS modules, React PWA components, Docker/Nginx configs, and test scripts.
-- Manual review and targeted fixes applied afterward:
-  - **AI Q&A grounding regex fix (`c59c42f`):** tightened `UNANSWERABLE_PATTERNS` in `apps/api/src/services/ai.ts` to refuse phrasings like `"next match winner"` and updated default Gemini model from deprecated `gemini-2.0-flash` to `gemini-2.5-flash`.
-  - **Contract-test timing stabilization (`c59c42f`):** updated `scripts/contract-test.mjs` to wait for an open prediction window if the auto-simulator is momentarily in innings break, final over, or completed state.
-  - **Atomic Redis rate limiter & grounding audit (`c59c42f`):** replaced the two-pipeline rate limit in `apps/api/src/services/redis.ts` with a single atomic Lua script and added `scripts/ai-grounding-audit.mjs` (including `--slow-llm`).
-  - **`App.tsx` innings-break recovery (`5513124`):** restored `status: 'live'` when a newer ball arrives and cleared `requiredRunRate` on innings reset.
-  - **CORS tightening & single-origin static serving:** rejected disallowed `Origin` headers when `NODE_ENV === 'production'` and added optional Express static serving for `apps/web/dist` (non-`/api`, non-`/ws` SPA fallback only).
+### Where AI helped
+- Generated most of the monorepo scaffold, API routes, native WebSocket hub, PostgreSQL migrations, match simulator, React PWA UI, test scripts, Docker/Nginx configs, and initial documentation under my prompts and rubric checklist.
 
-### (b) Runtime LLM usage
+### Where I checked and directed fixes
+- Ran unit, contract, 50-client WebSocket load/replay, and single-origin smoke checks.
+- Tested the live UI in Edge InPrivate including auth, predictions, chat, innings transition, and Ask Match.
+- Identified and directed fixes for:
+  - `apps/web/src/App.tsx` innings-break recovery & RRR reset (`5513124`).
+  - AI Q&A grounding regex (`c59c42f`), atomic Lua Redis rate limiter (`c59c42f`), and contract-test timing stabilization (`c59c42f`).
+  - Tightened production CORS (`NODE_ENV === 'production'`) and optional single-origin static serving in `apps/api/src/server.ts`.
+  - Secret-history audit (confirming `.env`, `.pglite`, and keys remain untracked) and replacing deprecated LLM model defaults (`gemini-3.5-flash-lite` for Gemini, `openai/gpt-oss-20b` for Groq).
+  - Kept unverified local Docker G1 runtime, live external LLM calls, and VAPID push delivery labeled honestly.
+
+### Where I didn't use AI
+- Scope and hosting choices for Jan 31 uptime.
+- Generating and managing local keys and environment variables.
+- GitHub repository setup.
+- Manual browser verification.
+
+### Runtime LLM usage
 - **Ball-by-ball commentary (`apps/api/src/services/ai.ts`):** async via `setImmediate` after DB commit & WS broadcast; never blocks live delivery. Falls back to deterministic cricket templates if `LLM_API_KEY` is missing or errors.
 - **Chat moderation:** hybrid fast local profanity/slur/threat filter + optional LLM JSON check run **before** persisting or broadcasting (`422` on block).
 - **Grounded "Ask the Match" (`POST /api/matches/:id/ask`):** passes only DB-computed JSON facts (`temperature: 0`) with explicit refusal guardrails; deterministic fact-sheet responder runs when no API key is configured.

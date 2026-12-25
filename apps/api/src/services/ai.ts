@@ -21,9 +21,9 @@ function defaultModel(): string {
   if (config.llmModel) return config.llmModel;
   switch (config.llmProvider) {
     case 'gemini':
-      return 'gemini-2.5-flash';
+      return 'gemini-3.5-flash-lite';
     case 'groq':
-      return 'llama-3.1-8b-instant';
+      return 'openai/gpt-oss-20b';
     case 'openrouter':
       return 'google/gemini-2.5-flash';
     default:
