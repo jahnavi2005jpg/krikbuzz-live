@@ -267,7 +267,7 @@ function deterministicAskResponder(question: string, facts: GroundedFacts): { an
     }
     return {
       refused: false,
-      answer: `The top scorer for ${facts.battingTeam} in innings ${facts.currentInnings} is ${top.name} with ${top.runs} runs off ${top.balls} balls (${top.fours} fours, ${top.sixes} sixes, strike rate ${top.strikeRate}).`,
+      answer: `The top scorer for ${facts.battingTeam} in innings ${facts.currentInnings} is ${top.name} with ${top.runs} ${top.runs === 1 ? 'run' : 'runs'} off ${top.balls} ${top.balls === 1 ? 'ball' : 'balls'} (${top.fours} ${top.fours === 1 ? 'four' : 'fours'}, ${top.sixes} ${top.sixes === 1 ? 'six' : 'sixes'}, strike rate ${top.strikeRate}).`,
     };
   }
 
@@ -340,7 +340,7 @@ function deterministicAskResponder(question: string, facts: GroundedFacts): { an
     if (q.includes(b.name.toLowerCase()) || q.includes(b.name.toLowerCase().split(' ').pop() ?? '___')) {
       return {
         refused: false,
-        answer: `${b.name} has scored ${b.runs} runs off ${b.balls} balls (${b.fours} fours, ${b.sixes} sixes, SR ${b.strikeRate}) — ${b.out ? `out (${b.dismissal})` : 'not out'}.`,
+        answer: `${b.name} has scored ${b.runs} ${b.runs === 1 ? 'run' : 'runs'} off ${b.balls} ${b.balls === 1 ? 'ball' : 'balls'} (${b.fours} ${b.fours === 1 ? 'four' : 'fours'}, ${b.sixes} ${b.sixes === 1 ? 'six' : 'sixes'}, SR ${b.strikeRate}) — ${b.out ? `out (${b.dismissal})` : 'not out'}.`,
       };
     }
   }

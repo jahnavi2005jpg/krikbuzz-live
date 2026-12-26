@@ -174,3 +174,16 @@ node scripts/ai-grounding-audit.mjs --slow-llm
 - `rosterByMatch` in `apps/api/src/simulator/engine.ts` is process-local; if the leader replica crashes mid-innings and the standby takes over, batter/bowler rotation indices reset to `0` (score, overs, and `seq` remain accurate from PostgreSQL).
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) for deep architecture notes and evaluation walkthrough answers.
+
+## Live Deployment Verification (Dec 26, 2026)
+
+- **Live URL:** `https://krikbuzzapi-production-b8c7c3bd.up.railway.app`
+- **Health & match feed:** `GET /api/health` returned `{"status":"ok"}`; `GET /api/matches` served live `demo` match (`loopCount: 24`, ~2.50s/ball cadence across `seq 1443`–`1458`). Wides (`seq 1451`, `1453`) kept `isLegal: false`, `legalBalls`, and `overs` unchanged.
+- **Replay & history:** `GET /api/matches/demo/balls?since=0` returned `1458` balls matching `lastSeq: 1458`.
+- **Auth & RBAC:** `POST /api/auth/signup` and `/login` issued Bearer tokens with `role: "fan"`. `POST /api/matches/demo/simulate` returned `HTTP 401` (unauthenticated) and `HTTP 403` (fan token).
+- **Predictions & leaderboard:** Valid next-over prediction (`innings: 1, over: 1, bucket: "6-10"`) accepted; duplicate and locked current-over predictions both returned `HTTP 409`. `GET /api/matches/demo/leaderboard` confirmed automatic scoring (`3` pts, `adjacentHits: 1`, `rank: 1`).
+- **Chat moderation & rate limit:** Clean message accepted; abusive test string blocked with `HTTP 422`; burst test returned `200, 200, 200, 429, 429, 429`.
+- **Ask the match:** Returned grounded innings 1 stats (`Rohit Sharma`, 25 off 17, SR 147.1) and refused an unanswerable Wi-Fi password query.
+- **WebSocket replay:** Connecting to `/ws?matchId=demo&since=1609` (`lastSeq: 1612`) replayed `1610`, `1611`, `1612` strictly in order before streaming live balls `1613` (`age_ms=844`) and `1614` (`age_ms=262`).
+- **50-client WS fan-out test:** `PASS 50/50 | seq=1689 | spread_ms=19 | min_age_ms=248 | max_age_ms=266` (`spread_ms` measured locally; `age_ms` may include minor local-to-server clock offset).
+- **Operational notes:** During this check, `inningsSummary1.generatedBy` reported `"deterministic"` (non-blocking fallback active). At ~2.5s/ball, unpruned storage grows by ~1,440 balls/hour (~34,560 balls/day, or ~1.24M rows across ~36 days through Jan 31).
